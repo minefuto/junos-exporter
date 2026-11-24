@@ -128,13 +128,17 @@ class Label(PathSpec):
         return self
 
 
+def to_yaml_str(value: object) -> str:
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
 class Metric(PathSpec):
     name: str
     value: float | None = None
     type_: Literal["untyped", "counter", "gauge"] = Field("untyped", alias="type")
     help_: str = Field("", alias="help")
     regex: re.Pattern | None = None
-    value_transform: defaultdict[str | bool, float] | None = None
+    value_transform: defaultdict[str, float] | None = None
     to_unixtime: bool = False
 
     @field_validator("regex", mode="before")
@@ -147,9 +151,9 @@ class Metric(PathSpec):
     @field_validator("value_transform", mode="before")
     @classmethod
     def to_defaultdict(cls, value_transform: dict) -> dict:
-        if default := value_transform.get("_"):
-            return defaultdict(lambda: float(default), value_transform)
-        return defaultdict(lambda: float("NaN"), value_transform)
+        mapping = {to_yaml_str(k): v for k, v in value_transform.items()}
+        default = float(mapping.get("_", "NaN"))
+        return defaultdict(lambda: default, mapping)
 
     @model_validator(mode="after")
     def check_source(self) -> "Metric":
@@ -182,10 +186,6 @@ class Probe(BaseModel):
     @property
     def specs(self) -> list[PathSpec]:
         return list(dedup_specs([*self.metrics, *self.labels]).values())
-
-
-def to_yaml_str(value: object) -> str:
-    return str(value).lower() if isinstance(value, bool) else str(value)
 
 
 class QueryField(Label):
