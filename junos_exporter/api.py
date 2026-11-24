@@ -169,6 +169,8 @@ async def query(
     except ExporterError as e:
         return error(status.HTTP_400_BAD_REQUEST, {"_request": str(e)})
 
+    invalid: list[str] = []
+
     async def run() -> dict[str, list[dict[str, str]]]:
         results = {}
         for name in names:
@@ -183,9 +185,19 @@ async def query(
                 )
                 errors[name] = str(e)
                 continue
-            if not errors:
-                records = (to_fields(r, query.fields) for r in parser.parse(reply))
-                results[name] = [r for r in records if any(r.values())]
+            if errors:
+                continue
+            try:
+                records = parser.parse(reply)
+            except ValueError as e:
+                logger.error(
+                    f"Could not parse rpc reply(Target: {connector.target}, Query: {name}, Error: {e})"
+                )
+                errors[name] = str(e)
+                invalid.append(name)
+                continue
+            fields = (to_fields(r, query.fields) for r in records)
+            results[name] = [r for r in fields if any(r.values())]
         return results
 
     collected_at = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -202,6 +214,8 @@ async def query(
         )
     except DeviceError as e:
         return error(status.HTTP_502_BAD_GATEWAY, {"_target": str(e)})
+    if invalid:
+        return error(status.HTTP_500_INTERNAL_SERVER_ERROR, errors)
     if errors:
         return error(status.HTTP_502_BAD_GATEWAY, errors)
 
