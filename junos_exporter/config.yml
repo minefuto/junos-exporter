@@ -434,7 +434,7 @@ probes:
         help: "Laser output power of show interfaces diagnostics optics"
     labels:
       - name: interface
-        path: name
+        path: ^name
       - name: lane
         path: lane-index
 
@@ -507,7 +507,7 @@ probes:
         help: "Protocol active routes of show route summary"
     labels:
       - name: table
-        path: table-name
+        path: ^table-name
       - name: protocol
         path: protocol-name
 
@@ -643,11 +643,11 @@ probes:
         help: "Suppressed prefixes of show bgp summary"
     labels:
       - name: peer_as
-        path: peer-as
+        path: ^peer-as
       - name: address
-        path: peer-address
+        path: ^peer-address
       - name: description
-        path: description
+        path: ^description
       - name: table
         path: name
 
@@ -856,9 +856,9 @@ probes:
       - name: path
         path: title
       - name: source_address
-        path: source-address
+        path: ^source-address
       - name: destination_address
-        path: destination-address
+        path: ^destination-address
 
 queries:
   system_alarm_status:
@@ -1121,7 +1121,7 @@ queries:
     recursive: True
     fields:
       - name: interface
-        path: name
+        path: ^name
       - name: rx_power
         path: rx-signal-avg-optical-power-dbm
       - name: tx_power
@@ -1166,7 +1166,7 @@ queries:
     item: protocols
     fields:
       - name: table
-        path: table-name
+        path: ^table-name
       - name: protocol
         path: protocol-name
       - name: route_count
@@ -1186,11 +1186,11 @@ queries:
     recursive: True
     fields:
       - name: table
-        path: table-name
+        path: ^table-name
       - name: destination
-        path: rt-destination
+        path: ^rt-destination
       - name: prefix_length
-        path: rt-prefix-length
+        path: ^rt-prefix-length
       - name: protocol
         path: protocol-name
       - name: active
@@ -1247,11 +1247,11 @@ queries:
     recursive: True
     fields:
       - name: table
-        path: table-name
+        path: ^table-name
       - name: destination
-        path: rt-destination
+        path: ^rt-destination
       - name: prefix_length
-        path: rt-prefix-length
+        path: ^rt-prefix-length
       - name: active
         path: active-tag
         value_transform:
@@ -1283,11 +1283,11 @@ queries:
     recursive: True
     fields:
       - name: table
-        path: table-name
+        path: ^table-name
       - name: destination
-        path: rt-destination
+        path: ^rt-destination
       - name: prefix_length
-        path: rt-prefix-length
+        path: ^rt-prefix-length
       - name: active
         path: active-tag
         value_transform:
@@ -1437,28 +1437,28 @@ queries:
     item: bgp-rib
     fields:
       - name: peer_as
-        path: peer-as
+        path: ^peer-as
       - name: address
-        path: peer-address
+        path: ^peer-address
         regex: ([^+]+)
       - name: peer_type
-        path: peer-type
+        path: ^peer-type
       - name: description
-        path: description
+        path: ^description
       - name: instance
-        path: peer-cfg-rti
+        path: ^peer-cfg-rti
       - name: peer_group
-        path: peer-group
+        path: ^peer-group
       - name: local_address
-        path: local-address
+        path: ^local-address
         regex: ([^+]+)
       - name: local_as
-        path: local-as
+        path: ^local-as
       - name: interface
-        path: local-interface-name
+        path: ^local-interface-name
         regex: ([^\.]*).*
       - name: unit
-        path: local-interface-name
+        path: ^local-interface-name
         regex: .*\.(\d+)
       - name: table
         path: name
@@ -1639,9 +1639,9 @@ queries:
       - name: path
         path: title
       - name: source_address
-        path: source-address
+        path: ^source-address
       - name: destination_address
-        path: destination-address
+        path: ^destination-address
       - name: state
         path: path-state
       - name: flap_count

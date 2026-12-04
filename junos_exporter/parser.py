@@ -106,9 +106,9 @@ class Parser:
         for offset, candidate in enumerate(field.candidates):
             found: pygxml.Result | None = founds[field.start + offset]
             if candidate.inherited_only:
-                found = self._lookup(candidate, [], inherited)
+                found = self._lookup(candidate, inherited)
             elif not found.exists():
-                found = self._lookup(candidate, siblings, inherited)
+                found = self._lookup(candidate, siblings)
             if field.exists:
                 return "true" if found is not None else "false"
             if found is not None:
@@ -116,18 +116,14 @@ class Parser:
         return None
 
     def _lookup(
-        self,
-        candidate: Candidate,
-        siblings: list[Pair],
-        inherited: list[Pair],
+        self, candidate: Candidate, scope: list[Pair]
     ) -> pygxml.Result | None:
-        for scope in (siblings, inherited):
-            for name, node in scope:
-                if name != candidate.head:
-                    continue
-                found = node.get(candidate.tail) if candidate.tail else node
-                if found.exists():
-                    return found
+        for name, node in scope:
+            if name != candidate.head:
+                continue
+            found = node.get(candidate.tail) if candidate.tail else node
+            if found.exists():
+                return found
         return None
 
 
