@@ -43,7 +43,7 @@ class MetricConverter:
                 parsed = datetime.fromtimestamp(0) + timedelta(
                     **dict(zip(units, map(int, result.groups()), strict=True))
                 )
-            return float(parsed.timestamp() * 1000)
+            return float(parsed.timestamp())
         return 0.0
 
     def _convert_label(self, item: dict) -> list[str]:
