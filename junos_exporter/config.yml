@@ -200,7 +200,7 @@ probes:
         path: cpu-idle
         type: gauge
         help: "CPU utilization Idle of show chassis routing-engine"
-      - name: routing_engine_start_time_seconds
+      - name: routing_engine_start_timestamp_seconds
         path: start-time.@seconds
         type: gauge
         help: "Start time in seconds of show chassis routing-engine"
@@ -254,10 +254,10 @@ probes:
           1Gbps: 1000000000
           10Gbps: 10000000000
           100Gbps: 100000000000
-      - name: interface_last_flapped_timestamp_seconds
+      - name: interface_last_flapped_time_seconds
         path: interface-flapped.@seconds
         type: gauge
-        help: "Last flapped in seconds of show interfaces extensive"
+        help: "Seconds since the last flap of show interfaces extensive"
       - name: interface_input_errors
         path: input-error-list.input-errors
         type: counter
@@ -794,7 +794,7 @@ probes:
         value_transform:
           "Up": 1
           "Dead": 0
-      - name: rsvp_neighbor_last_changed_seconds
+      - name: rsvp_neighbor_last_changed_time_seconds
         path: last-changed-time.@seconds
         type: gauge
         help: "Seconds since the last state change of show rsvp neighbor detail"
