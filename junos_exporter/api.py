@@ -6,13 +6,20 @@ from datetime import datetime
 from importlib.metadata import version
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from junos_exporter.cluster import UNREACHABLE_HEADER, Cluster, ScrapeCache
 from junos_exporter.config import Config, Query, QueryField, logger
 from junos_exporter.connector import ConnecterBuilder, Connector
-from junos_exporter.errors import DeviceError, ExporterError, RpcError
+from junos_exporter.errors import (
+    DeviceError,
+    ExporterError,
+    ForwardTimeoutError,
+    RpcError,
+    UnreachableError,
+)
 from junos_exporter.exporter import Exporter, ExporterBuilder
 from junos_exporter.parser import Parser
 
@@ -29,7 +36,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     }
     app.state.exporter = ExporterBuilder(config)
     app.state.connector = ConnecterBuilder(config)
+    app.state.cluster = Cluster(config)
+    app.state.cache = (
+        ScrapeCache(config.cache_ttl) if config.peers or config.cache_ttl else None
+    )
     yield
+    await app.state.cluster.client.aclose()
 
 
 app = FastAPI(
@@ -59,9 +71,34 @@ def get_connector(target: str, credential: str = "default") -> Connector:
 
 @app.get("/probe", tags=["exporter"], response_class=PlainTextResponse)
 async def probe(
-    connector: Annotated[Connector, Depends(get_connector)], module: str = "default"
-) -> str:
+    request: Request,
+    target: str,
+    connector: Annotated[Connector, Depends(get_connector)],
+    credential: str = "default",
+    module: str = "default",
+) -> Response:
     exporter: Exporter = app.state.exporter.build(module)
+    try:
+        forwarded = await app.state.cluster.forward(request, "/probe", target)
+    except ForwardTimeoutError:
+        return PlainTextResponse(exporter.down())
+    if forwarded is not None:
+        return forwarded
+
+    cache: ScrapeCache | None = app.state.cache
+    try:
+        if cache is None:
+            return PlainTextResponse(await scrape(exporter, connector))
+        return PlainTextResponse(
+            await cache.get(
+                (target, module, credential), lambda: scrape(exporter, connector)
+            )
+        )
+    except UnreachableError:
+        return PlainTextResponse(exporter.down(), headers={UNREACHABLE_HEADER: "1"})
+
+
+async def scrape(exporter: Exporter, connector: Connector) -> str:
     try:
         async with connector:
             return await asyncio.wait_for(
@@ -72,6 +109,8 @@ async def probe(
             f"Request timeout(Target: {connector.target}, Timeout: {app.state.timeout})"
         )
         return exporter.down()
+    except UnreachableError:
+        raise
     except DeviceError:
         return exporter.down()
 
@@ -134,7 +173,7 @@ def to_fields(record: dict[str, str], fields: list[QueryField]) -> dict[str, str
 )
 async def query(
     request: Request, target: str, queries: str, credential: str = "default"
-) -> JSONResponse:
+) -> Response:
     def error(status_code: int, errors: dict[str, str]) -> JSONResponse:
         return JSONResponse(
             {"target": target, "errors": errors}, status_code=status_code
@@ -168,6 +207,13 @@ async def query(
         connector: Connector = app.state.connector.build(target, credential)
     except ExporterError as e:
         return error(status.HTTP_400_BAD_REQUEST, {"_request": str(e)})
+
+    try:
+        forwarded = await app.state.cluster.forward(request, "/query", target)
+    except ForwardTimeoutError as e:
+        return error(status.HTTP_504_GATEWAY_TIMEOUT, {"_target": str(e)})
+    if forwarded is not None:
+        return forwarded
 
     invalid: list[str] = []
 
@@ -213,7 +259,10 @@ async def query(
             {"_target": f"Request timeout(Timeout: {app.state.timeout})"},
         )
     except DeviceError as e:
-        return error(status.HTTP_502_BAD_GATEWAY, {"_target": str(e)})
+        response = error(status.HTTP_502_BAD_GATEWAY, {"_target": str(e)})
+        if isinstance(e, UnreachableError):
+            response.headers[UNREACHABLE_HEADER] = "1"
+        return response
     if invalid:
         return error(status.HTTP_500_INTERNAL_SERVER_ERROR, errors)
     if errors:

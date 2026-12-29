@@ -28,6 +28,26 @@ class General(BaseModel):
     prefix: str = "junos"
     timeout: int = 60
     timeout_socket: int = 15
+    cache_ttl: int = Field(0, ge=0)
+
+
+class Cluster(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    peers: list[str] = Field(default_factory=list)
+
+    @field_validator("peers", mode="after")
+    @classmethod
+    def check_peers(cls, peers: list[str]) -> list[str]:
+        peers = [peer.rstrip("/") for peer in peers]
+        for peer in peers:
+            if not re.fullmatch(r"https?://[^/?#]+(/[^?#]*)?", peer):
+                raise ValueError(f"peer({peer}) is not a http(s) URL")
+        if len(set(peers)) != len(peers):
+            raise ValueError("peers are duplicated")
+        if len(peers) == 1:
+            raise ValueError("peers must list every exporter, including itself")
+        return peers
 
 
 class ProxyJump(BaseModel):
@@ -245,7 +265,9 @@ class Query(BaseModel):
         return list(dedup_specs(self.fields).values())
 
 
-SECTIONS = ("general", "credentials", "modules", "probes", "queries")
+SECTIONS = ("general", "cluster", "credentials", "modules", "probes", "queries")
+
+CLUSTER_SELF_ENV = "JUNOS_EXPORTER_CLUSTER_SELF"
 
 OVERLAY_LOCATIONS = ("config.yml", "~/.junos-exporter/config.yml")
 
@@ -305,6 +327,14 @@ class Config:
 
         try:
             self.general = General(**config["general"])
+            self.peers = Cluster(**(config.get("cluster") or {})).peers
+            self.cluster_self = os.environ.get(CLUSTER_SELF_ENV, "").rstrip("/")
+            if (self.peers or self.cluster_self) and (
+                self.cluster_self not in self.peers
+            ):
+                sys.exit(
+                    f"failed to load config file.\n--cluster-self({self.cluster_self}) is not in cluster peers({', '.join(self.peers)})"
+                )
             self.credentials = {
                 name: Credential.model_validate(credential)
                 for name, credential in config["credentials"].items()
@@ -355,3 +385,7 @@ class Config:
     @property
     def timeout_socket(self) -> int:
         return self.general.timeout_socket
+
+    @property
+    def cache_ttl(self) -> int:
+        return self.general.cache_ttl

@@ -14,6 +14,20 @@ class DeviceError(Exception):
     """
 
 
+class UnreachableError(DeviceError):
+    """Raised when no host of the target accepted a TCP connection.
+
+    Another exporter may still reach the target, so this is never cached.
+    """
+
+
+class ForwardTimeoutError(Exception):
+    """Raised when a peer accepted a request but did not answer in time.
+
+    The peer may still be accessing the target, so no other peer is tried.
+    """
+
+
 class RpcError(Exception):
     """Raised when the device gave no usable answer to a single rpc.
 

@@ -55,6 +55,7 @@ pip install junos-exporter
      prefix: junos          # Prefix prepended to all exported metric names
      timeout: 60            # Total timeout for Junos RPC execution and data collection
      timeout_socket: 15     # Timeout for establishing the initial NETCONF SSH connection (TCP connect and authentication)
+     cache_ttl: 0           # Seconds to keep a /probe result, 0 to disable
 
    credentials:
      default:
@@ -105,12 +106,13 @@ pip install junos-exporter
 The `junos-exporter` is powered by the uvicorn ASGI server. You can customize the server's behavior using the following command-line options.
 
 ```
-usage: junos-exporter [-h] [--host HOST] [--log-level {critical,error,warning,info,debug,trace}]
+usage: junos-exporter [-h] [--cluster-self CLUSTER_SELF] [--host HOST] [--log-level {critical,error,warning,info,debug,trace}]
                       [--no-access-log] [--port PORT] [--reload] [--root-path ROOT_PATH] [--version]
                       [--workers WORKERS]
 
 options:
   -h, --help            Show this help message and exit
+  --cluster-self        URL of this exporter in cluster.peers of the config
   --host HOST           Listen address [default: 0.0.0.0]
   --log-level           Log level [default: info]
   --no-access-log       Disable access log
@@ -121,6 +123,32 @@ options:
   --version             Show version number and exit
   --workers WORKERS     Number of worker processes [default: 1]
 ```
+
+## Caching and clustering
+
+Two or more exporters can form a cluster, so that they are redundant without multiplying the load on the devices. Each target is assigned to one exporter by hashing its first host, and the others forward `/probe` and `/query` to it. If that exporter is down or cannot reach the target, the next one takes over.
+
+List every exporter in `cluster.peers`, with the same content on all of them, and tell each one which entry it is.
+
+```yaml
+general:
+  cache_ttl: 50   # must be shorter than the scrape_interval of Prometheus
+cluster:
+  peers:
+    - http://exporter1:9326
+    - http://exporter2:9326
+```
+
+```sh
+junos-exporter --cluster-self http://exporter1:9326
+```
+
+- Concurrent `/probe` requests for the same target, module and credential share one scrape, and its result is reused until `cache_ttl` seconds after the scrape **started**. Failures such as an authentication error are cached too, except when the target is unreachable.
+- `/query` is never cached.
+- `cache_ttl` also works on a single exporter without `cluster`.
+- Neither can be combined with `--workers` of 2 or more.
+- Set `scrape_timeout` of Prometheus longer than `timeout_socket` x number of exporters x number of comma-separated hosts in the target. Otherwise a device that is down shows up as `up == 0` instead of `junos_up == 0`.
+- Requests between exporters are not authenticated, just like the endpoints themselves.
 
 ## Credentials
 

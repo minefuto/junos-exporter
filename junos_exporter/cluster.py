@@ -1,0 +1,110 @@
+import asyncio
+import hashlib
+from collections.abc import Callable, Coroutine
+from functools import partial
+
+import httpx
+from fastapi import Request, Response
+
+from junos_exporter.config import Config, logger
+from junos_exporter.errors import ForwardTimeoutError, UnreachableError
+
+FORWARDED_HEADER = "x-junos-exporter-forwarded"
+UNREACHABLE_HEADER = "x-junos-exporter-unreachable"
+CONNECT_TIMEOUT = 1
+
+
+class Cluster:
+    def __init__(self, config: Config) -> None:
+        self.peers = config.peers
+        self.self_ = config.cluster_self
+        # Peers run uvicorn, whose keep-alive expiry would race with a reused
+        # connection and look like a peer dying mid scrape.
+        self.client = httpx.AsyncClient(
+            timeout=httpx.Timeout(config.timeout, connect=CONNECT_TIMEOUT, pool=None),
+            limits=httpx.Limits(max_connections=None, max_keepalive_connections=0),
+            trust_env=False,
+        )
+
+    def rank(self, target: str) -> list[str]:
+        host = target.split(",")[0]
+        return sorted(
+            self.peers,
+            key=lambda peer: hashlib.sha256(f"{peer} {host}".encode()).digest(),
+        )
+
+    async def forward(
+        self, request: Request, path: str, target: str
+    ) -> Response | None:
+        """Returns None when this exporter has to access the target itself."""
+        if FORWARDED_HEADER in request.headers:
+            return None
+        for peer in self.rank(target):
+            if peer == self.self_:
+                return None
+            logger.debug(f"Forward the request(Target: {target}, Peer: {peer})")
+            try:
+                response = await self.client.get(
+                    f"{peer}{path}?{request.url.query}",
+                    headers={FORWARDED_HEADER: "1"},
+                )
+            except httpx.ReadTimeout:
+                logger.warning(
+                    f"Peer did not respond in time(Target: {target}, Peer: {peer})"
+                )
+                raise ForwardTimeoutError(
+                    f"Peer did not respond in time(Target: {target}, Peer: {peer})"
+                ) from None
+            except httpx.TransportError as err:
+                logger.warning(
+                    f"Could not forward the request(Target: {target}, Peer: {peer}, {err.__class__.__name__}: {err})"
+                )
+                continue
+            if UNREACHABLE_HEADER in response.headers:
+                logger.info(
+                    f"Target is unreachable from the peer(Target: {target}, Peer: {peer})"
+                )
+                continue
+            return Response(
+                content=response.content,
+                status_code=response.status_code,
+                headers={"content-type": response.headers.get("content-type", "")},
+            )
+        return None
+
+
+class ScrapeCache:
+    """Shares one scrape among concurrent requests and keeps it for the ttl."""
+
+    def __init__(self, ttl: int) -> None:
+        self.ttl = ttl
+        self.tasks: dict[tuple[str, ...], asyncio.Task[str]] = {}
+
+    async def get(
+        self, key: tuple[str, ...], scrape: Callable[[], Coroutine[None, None, str]]
+    ) -> str:
+        task = self.tasks.get(key)
+        if task is None:
+            expires_at = asyncio.get_running_loop().time() + self.ttl
+            task = asyncio.create_task(scrape())
+            self.tasks[key] = task
+            task.add_done_callback(partial(self._on_done, key, expires_at))
+        else:
+            logger.debug(
+                f"{'Return the cached' if task.done() else 'Wait for the running'} scrape(Target: {key[0]})"
+            )
+        # shielded so that one disconnected client does not cancel the others
+        return await asyncio.shield(task)
+
+    def _on_done(
+        self, key: tuple[str, ...], expires_at: float, task: asyncio.Task[str]
+    ) -> None:
+        loop = asyncio.get_running_loop()
+        if (
+            task.cancelled()
+            or isinstance(task.exception(), UnreachableError)
+            or expires_at <= loop.time()
+        ):
+            del self.tasks[key]
+        else:
+            loop.call_at(expires_at, self.tasks.pop, key)

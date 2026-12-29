@@ -1,7 +1,10 @@
 import argparse
+import os
 from importlib.metadata import version
 
 import uvicorn
+
+from junos_exporter.config import CLUSTER_SELF_ENV, Config
 
 LOG_CONFIG = {
     "version": 1,
@@ -50,6 +53,12 @@ LOG_CONFIG = {
 def cli() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
+        "--cluster-self",
+        type=str,
+        default="",
+        help="URL of this exporter in cluster.peers of the config",
+    )
+    parser.add_argument(
         "--host",
         type=str,
         default="0.0.0.0",
@@ -95,6 +104,13 @@ def cli() -> None:
         help="number of worker processes[default: 1]",
     )
     args = parser.parse_args()
+    os.environ[CLUSTER_SELF_ENV] = args.cluster_self
+    if args.workers > 1:
+        config = Config()
+        if config.peers or config.cache_ttl:
+            parser.error(
+                "--workers cannot be used with cluster or cache_ttl, because workers do not share the cache"
+            )
     uvicorn.run(
         "junos_exporter.api:app",
         host=args.host,

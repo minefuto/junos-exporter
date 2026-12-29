@@ -11,9 +11,19 @@ from scrapli.session import Options as SessionOptions
 from scrapli.transport import Ssh2Options
 
 from junos_exporter.config import Config, Credential, Probe, Query, logger
-from junos_exporter.errors import DeviceError, ExporterError, RpcError
+from junos_exporter.errors import (
+    DeviceError,
+    ExporterError,
+    RpcError,
+    UnreachableError,
+)
 
 NETCONF_PORT = 830
+
+# scrapli raises OperationException for every open failure, so only the
+# libscrapli function name in the message tells a TCP failure from the rest.
+# openProxyChannel is the connection from the jump host to the device.
+TCP_FAILURES = ("initSocket", "openProxyChannel")
 
 # libscrapli repeats every failure on its own logger, which would otherwise
 # reach stderr unformatted through logging.lastResort
@@ -95,6 +105,7 @@ class Connector:
         )
 
     async def open(self) -> "None":
+        error: type[DeviceError] = UnreachableError
         while True:
             try:
                 await self.conn.open_async()
@@ -103,8 +114,10 @@ class Connector:
                 logger.error(
                     f"Could not open netconf connection(Target: {self.host}, {err.__class__.__name__}: {err})"
                 )
+                if not any(name in str(err) for name in TCP_FAILURES):
+                    error = DeviceError
                 if not self.backup_connections:
-                    raise DeviceError(
+                    raise error(
                         f"Could not open netconf connection(Target: {self.host}, {err.__class__.__name__}: {err})"
                     ) from None
 
