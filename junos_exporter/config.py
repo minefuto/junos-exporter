@@ -28,6 +28,7 @@ class General(BaseModel):
     prefix: str = "junos"
     timeout: int = 60
     timeout_socket: int = 15
+    timeout_forward: int = Field(1, ge=1)
     probe_cache_ttl: int = Field(0, ge=0)
     query_rate_limit: int = Field(0, ge=0)
 
@@ -401,6 +402,10 @@ class Config:
     @property
     def timeout_socket(self) -> int:
         return self.general.timeout_socket
+
+    @property
+    def timeout_forward(self) -> int:
+        return self.general.timeout_forward
 
     @property
     def probe_cache_ttl(self) -> int:

@@ -13,7 +13,6 @@ from junos_exporter.errors import ForwardTimeoutError, UnreachableError
 
 FORWARDED_HEADER = "x-junos-exporter-forwarded"
 UNREACHABLE_HEADER = "x-junos-exporter-unreachable"
-CONNECT_TIMEOUT = 1
 RATE_LIMIT_WINDOW = 60
 
 
@@ -28,7 +27,9 @@ class Cluster:
         # Peers run uvicorn, whose keep-alive expiry would race with a reused
         # connection and look like a peer dying mid scrape.
         self.client = httpx.AsyncClient(
-            timeout=httpx.Timeout(config.timeout, connect=CONNECT_TIMEOUT, pool=None),
+            timeout=httpx.Timeout(
+                config.timeout, connect=config.timeout_forward, pool=None
+            ),
             limits=httpx.Limits(max_connections=None, max_keepalive_connections=0),
             trust_env=False,
         )
