@@ -107,9 +107,9 @@ def cli() -> None:
     os.environ[CLUSTER_SELF_ENV] = args.cluster_self
     if args.workers > 1:
         config = Config()
-        if config.peers or config.cache_ttl:
+        if config.peers or config.cache_ttl or config.query_rate_limit:
             parser.error(
-                "--workers cannot be used with cluster or cache_ttl, because workers do not share the cache"
+                "--workers cannot be used with cluster, cache_ttl or query_rate_limit, because workers do not share the cache and the request counts"
             )
     uvicorn.run(
         "junos_exporter.api:app",

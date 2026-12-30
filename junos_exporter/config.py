@@ -29,6 +29,7 @@ class General(BaseModel):
     timeout: int = 60
     timeout_socket: int = 15
     cache_ttl: int = Field(0, ge=0)
+    query_rate_limit: int = Field(0, ge=0)
 
 
 class Cluster(BaseModel):
@@ -389,3 +390,7 @@ class Config:
     @property
     def cache_ttl(self) -> int:
         return self.general.cache_ttl
+
+    @property
+    def query_rate_limit(self) -> int:
+        return self.general.query_rate_limit

@@ -1,5 +1,7 @@
 import asyncio
 import hashlib
+import math
+from collections import deque
 from collections.abc import Callable, Coroutine
 from functools import partial
 
@@ -12,6 +14,11 @@ from junos_exporter.errors import ForwardTimeoutError, UnreachableError
 FORWARDED_HEADER = "x-junos-exporter-forwarded"
 UNREACHABLE_HEADER = "x-junos-exporter-unreachable"
 CONNECT_TIMEOUT = 1
+RATE_LIMIT_WINDOW = 60
+
+
+def primary_host(target: str) -> str:
+    return target.split(",")[0]
 
 
 class Cluster:
@@ -27,7 +34,7 @@ class Cluster:
         )
 
     def rank(self, target: str) -> list[str]:
-        host = target.split(",")[0]
+        host = primary_host(target)
         return sorted(
             self.peers,
             key=lambda peer: hashlib.sha256(f"{peer} {host}".encode()).digest(),
@@ -65,10 +72,13 @@ class Cluster:
                     f"Target is unreachable from the peer(Target: {target}, Peer: {peer})"
                 )
                 continue
+            headers = {"content-type": response.headers.get("content-type", "")}
+            if "retry-after" in response.headers:
+                headers["retry-after"] = response.headers["retry-after"]
             return Response(
                 content=response.content,
                 status_code=response.status_code,
-                headers={"content-type": response.headers.get("content-type", "")},
+                headers=headers,
             )
         return None
 
@@ -108,3 +118,28 @@ class ScrapeCache:
             del self.tasks[key]
         else:
             loop.call_at(expires_at, self.tasks.pop, key)
+
+
+class RateLimiter:
+    """Limits the accesses to each target within a sliding window."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self.accesses: dict[str, deque[float]] = {}
+
+    def acquire(self, target: str) -> int:
+        """Returns the seconds to wait, or 0 when the access is allowed."""
+        if not self.limit:
+            return 0
+        now = asyncio.get_running_loop().time()
+        # targets are client input, so idle ones must not pile up
+        for host, times in list(self.accesses.items()):
+            while times and times[0] <= now - RATE_LIMIT_WINDOW:
+                times.popleft()
+            if not times:
+                del self.accesses[host]
+        times = self.accesses.setdefault(primary_host(target), deque())
+        if len(times) >= self.limit:
+            return math.ceil(times[0] + RATE_LIMIT_WINDOW - now)
+        times.append(now)
+        return 0

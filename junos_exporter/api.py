@@ -10,7 +10,12 @@ from fastapi import Depends, FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from junos_exporter.cluster import UNREACHABLE_HEADER, Cluster, ScrapeCache
+from junos_exporter.cluster import (
+    UNREACHABLE_HEADER,
+    Cluster,
+    RateLimiter,
+    ScrapeCache,
+)
 from junos_exporter.config import Config, Query, QueryField, logger
 from junos_exporter.connector import ConnecterBuilder, Connector
 from junos_exporter.errors import (
@@ -40,6 +45,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app.state.cache = (
         ScrapeCache(config.cache_ttl) if config.peers or config.cache_ttl else None
     )
+    app.state.query_limiter = RateLimiter(config.query_rate_limit)
     yield
     await app.state.cluster.client.aclose()
 
@@ -214,6 +220,17 @@ async def query(
         return error(status.HTTP_504_GATEWAY_TIMEOUT, {"_target": str(e)})
     if forwarded is not None:
         return forwarded
+
+    if retry_after := app.state.query_limiter.acquire(target):
+        logger.warning(
+            f"Query rate limit exceeded(Target: {target}, Retry-After: {retry_after})"
+        )
+        response = error(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            {"_target": f"Query rate limit exceeded(Retry-After: {retry_after})"},
+        )
+        response.headers["Retry-After"] = str(retry_after)
+        return response
 
     invalid: list[str] = []
 
