@@ -38,6 +38,36 @@ modules:
       - rsvp_neighbor_status
       - mpls_lsp_status
       - mpls_lsp_path_status
+    queries:
+      - system_alarm_status
+      - chassis_alarm_status
+      - fpc_status
+      - hardware_status
+      - environment_status
+      - control_board_status
+      - routing_engine_status
+      - storage_status
+      - physical_interface_status
+      - logical_interface_status
+      - interface_optics_status
+      - lldp_status
+      - lacp_status
+      - route_summary_status
+      - route_status
+      - bgp_advertised_route_status
+      - bgp_received_route_status
+      - arp_status
+      - ospf_interface_status
+      - ospf_neighbor_status
+      - bgp_status
+      - bgp_route_status
+      - vrrp_status
+      - bfd_status
+      - ldp_neighbor_status
+      - rsvp_interface_status
+      - rsvp_neighbor_status
+      - mpls_lsp_status
+      - mpls_lsp_path_status
 
 probes:
   system_alarm_status:

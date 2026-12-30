@@ -72,9 +72,10 @@ class Credential(BaseModel):
 class Module(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    probes: list[str]
+    probes: list[str] = Field(default_factory=list)
+    queries: list[str] = Field(default_factory=list)
 
-    @field_validator("probes", mode="before")
+    @field_validator("probes")
     @classmethod
     def check_exist_probes(cls, probes: list[str], info: ValidationInfo) -> list[str]:
         if isinstance(info.context, dict):
@@ -83,6 +84,16 @@ class Module(BaseModel):
                 if probe not in defined:
                     raise ValueError(f"probe({probe}) is not defined in probes")
         return probes
+
+    @field_validator("queries")
+    @classmethod
+    def check_exist_queries(cls, queries: list[str], info: ValidationInfo) -> list[str]:
+        if isinstance(info.context, dict):
+            defined = info.context.get("queries", dict())
+            for query in queries:
+                if query not in defined:
+                    raise ValueError(f"query({query}) is not defined in queries")
+        return queries
 
 
 class PathSpec(BaseModel):
@@ -354,7 +365,11 @@ class Config:
                     )
             self.modules = {
                 name: Module.model_validate(
-                    module, context={"probes": config["probes"]}
+                    module,
+                    context={
+                        "probes": config["probes"],
+                        "queries": config.get("queries") or {},
+                    },
                 )
                 for name, module in config["modules"].items()
             }

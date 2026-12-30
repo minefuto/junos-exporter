@@ -36,8 +36,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     config = Config()
     app.state.timeout = config.timeout
     app.state.probes = config.probes
+    queries = {name: (query, Parser(query)) for name, query in config.queries.items()}
     app.state.queries = {
-        name: (query, Parser(query)) for name, query in config.queries.items()
+        name: {query: queries[query] for query in module.queries}
+        for name, module in config.modules.items()
     }
     app.state.exporter = ExporterBuilder(config)
     app.state.connector = ConnecterBuilder(config)
@@ -180,14 +182,24 @@ def to_fields(record: dict[str, str], fields: list[QueryField]) -> dict[str, str
     },
 )
 async def query(
-    request: Request, target: str, queries: str, credential: str = "default"
+    request: Request,
+    target: str,
+    queries: str,
+    credential: str = "default",
+    module: str = "default",
 ) -> Response:
     def error(status_code: int, errors: dict[str, str]) -> JSONResponse:
         return JSONResponse(
             {"target": target, "errors": errors}, status_code=status_code
         )
 
-    defined: dict[str, tuple[Query, Parser]] = app.state.queries
+    if module not in app.state.queries:
+        logger.error(f"Module is not defined(Module: {module})")
+        return error(
+            status.HTTP_400_BAD_REQUEST,
+            {"_request": f"Module is not defined(Module: {module})"},
+        )
+    defined: dict[str, tuple[Query, Parser]] = app.state.queries[module]
     names = list(dict.fromkeys(n for n in queries.split(",") if n))
     given = {
         m[1]: v for k, v in request.query_params.items() if (m := ARG.fullmatch(k))
@@ -202,7 +214,7 @@ async def query(
     resolved = {}
     for name in names:
         if name not in defined:
-            errors[name] = "query is not defined"
+            errors[name] = f"query is not defined in the module({module})"
             continue
         try:
             resolved[name] = resolve_args(defined[name][0], given)

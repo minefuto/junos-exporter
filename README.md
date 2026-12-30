@@ -33,7 +33,7 @@ pip install junos-exporter
 
 1. Write your `config.yml`
 
-   The exporter always loads the [bundled `config.yml`](junos_exporter/config.yml) first, which already defines 26 probes and the `default` module. Your own `config.yml` is layered on top of it, so it only needs to carry what you want to change -- usually just the credentials.
+   The exporter always loads the [bundled `config.yml`](junos_exporter/config.yml) first, which already defines 26 probes, 29 queries and the `default` module. Your own `config.yml` is layered on top of it, so it only needs to carry what you want to change -- usually just the credentials.
 
    ```sh
    mkdir -p ~/.junos-exporter && cat > ~/.junos-exporter/config.yml <<'EOF'
@@ -48,7 +48,7 @@ pip install junos-exporter
 
 2. Configure the `config.yml`
 
-   Anything under `general` is overridden key by key, while `credentials`, `modules` and `probes` are overridden by the names directly under them -- a name that already exists in the bundled config is replaced whole.
+   Anything under `general` is overridden key by key, while `credentials`, `modules`, `probes` and `queries` are overridden by the names directly under them -- a name that already exists in the bundled config is replaced whole.
 
    ```yaml
    general:
@@ -467,6 +467,26 @@ curl -g 'localhost:9326/query?target=192.168.1.1&queries=physical_interface_stat
   }
 }
 ```
+
+### Restricting queries
+
+Only the queries listed in `queries` of the module can be requested. Select the module with the `module` parameter; if omitted, the `default` module is used. Requesting any other query returns a 400.
+
+```yaml
+modules:
+  noc:
+    queries:
+      - bgp_status
+      - ospf_neighbor_status
+```
+
+```sh
+curl -g 'localhost:9326/query?target=192.168.1.1&module=noc&queries=bgp_status'
+```
+
+- The bundled `default` module lists all the bundled queries. A query you add has to be listed in a module before it can be requested.
+- `probes` and `queries` of a module are both optional, and an omitted one means none. If your `config.yml` replaces `modules.default`, add `queries` to it to use `/query`.
+- `module` is chosen by the client and is not authentication. To enforce a module, fix the parameter in a reverse proxy.
 
 ### Bundled queries
 
