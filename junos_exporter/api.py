@@ -43,7 +43,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app.state.connector = ConnecterBuilder(config)
     app.state.cluster = Cluster(config)
     app.state.cache = (
-        ScrapeCache(config.cache_ttl) if config.peers or config.cache_ttl else None
+        ScrapeCache(config.probe_cache_ttl)
+        if config.peers or config.probe_cache_ttl
+        else None
     )
     app.state.query_limiter = RateLimiter(config.query_rate_limit)
     yield

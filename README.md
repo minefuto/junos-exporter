@@ -55,7 +55,7 @@ pip install junos-exporter
      prefix: junos          # Prefix prepended to all exported metric names
      timeout: 60            # Total timeout for Junos RPC execution and data collection
      timeout_socket: 15     # Timeout for establishing the initial NETCONF SSH connection (TCP connect and authentication)
-     cache_ttl: 0           # Seconds to keep a /probe result, 0 to disable
+     probe_cache_ttl: 0     # Seconds to keep a /probe result, 0 to disable
      query_rate_limit: 0    # Max /query requests per minute for each target, 0 to disable
 
    credentials:
@@ -133,7 +133,7 @@ List every exporter in `cluster.peers`, with the same content on all of them, an
 
 ```yaml
 general:
-  cache_ttl: 50   # must be shorter than the scrape_interval of Prometheus
+  probe_cache_ttl: 50   # must be shorter than the scrape_interval of Prometheus
 cluster:
   peers:
     - http://exporter1:9326
@@ -144,10 +144,10 @@ cluster:
 junos-exporter --cluster-self http://exporter1:9326
 ```
 
-- Concurrent `/probe` requests for the same target, module and credential share one scrape, and its result is reused until `cache_ttl` seconds after the scrape **started**. Failures such as an authentication error are cached too, except when the target is unreachable.
+- Concurrent `/probe` requests for the same target, module and credential share one scrape, and its result is reused until `probe_cache_ttl` seconds after the scrape **started**. Failures such as an authentication error are cached too, except when the target is unreachable.
 - `/query` is never cached.
 - `query_rate_limit` limits `/query` requests per target across the cluster. Requests over the limit get a 429 with `Retry-After`. The counts are not carried over when another exporter takes over.
-- `cache_ttl` and `query_rate_limit` also work on a single exporter without `cluster`.
+- `probe_cache_ttl` and `query_rate_limit` also work on a single exporter without `cluster`.
 - None of them can be combined with `--workers` of 2 or more.
 - Set `scrape_timeout` of Prometheus longer than `timeout_socket` x number of exporters x number of comma-separated hosts in the target. Otherwise a device that is down shows up as `up == 0` instead of `junos_up == 0`.
 - Requests between exporters are not authenticated, just like the endpoints themselves.
