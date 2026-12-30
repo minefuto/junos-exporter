@@ -88,24 +88,29 @@ async def probe(
     module: str = "default",
 ) -> Response:
     exporter: Exporter = app.state.exporter.build(module)
-    try:
-        forwarded = await app.state.cluster.forward(request, "/probe", target)
-    except ForwardTimeoutError:
-        return PlainTextResponse(exporter.down())
-    if forwarded is not None:
-        return forwarded
-
+    cluster: Cluster = app.state.cluster
     cache: ScrapeCache | None = app.state.cache
     try:
-        if cache is None:
-            return PlainTextResponse(await scrape(exporter, connector))
-        return PlainTextResponse(
-            await cache.get(
-                (target, module, credential), lambda: scrape(exporter, connector)
+        forwarded = await cluster.forward(request, "/probe", target)
+        if forwarded is not None:
+            return forwarded
+        try:
+            if cache is None:
+                return PlainTextResponse(await scrape(exporter, connector))
+            return PlainTextResponse(
+                await cache.get(
+                    (target, module, credential), lambda: scrape(exporter, connector)
+                )
             )
-        )
-    except UnreachableError:
-        return PlainTextResponse(exporter.down(), headers={UNREACHABLE_HEADER: "1"})
+        except UnreachableError:
+            forwarded = await cluster.forward(
+                request, "/probe", target, after_self=True
+            )
+            if forwarded is not None:
+                return forwarded
+            return PlainTextResponse(exporter.down(), headers={UNREACHABLE_HEADER: "1"})
+    except ForwardTimeoutError:
+        return PlainTextResponse(exporter.down())
 
 
 async def scrape(exporter: Exporter, connector: Connector) -> str:
@@ -289,11 +294,20 @@ async def query(
             status.HTTP_504_GATEWAY_TIMEOUT,
             {"_target": f"Request timeout(Timeout: {app.state.timeout})"},
         )
-    except DeviceError as e:
+    except UnreachableError as e:
+        try:
+            forwarded = await app.state.cluster.forward(
+                request, "/query", target, after_self=True
+            )
+        except ForwardTimeoutError as timeout:
+            return error(status.HTTP_504_GATEWAY_TIMEOUT, {"_target": str(timeout)})
+        if forwarded is not None:
+            return forwarded
         response = error(status.HTTP_502_BAD_GATEWAY, {"_target": str(e)})
-        if isinstance(e, UnreachableError):
-            response.headers[UNREACHABLE_HEADER] = "1"
+        response.headers[UNREACHABLE_HEADER] = "1"
         return response
+    except DeviceError as e:
+        return error(status.HTTP_502_BAD_GATEWAY, {"_target": str(e)})
     if invalid:
         return error(status.HTTP_500_INTERNAL_SERVER_ERROR, errors)
     if errors:

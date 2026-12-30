@@ -41,14 +41,17 @@ class Cluster:
         )
 
     async def forward(
-        self, request: Request, path: str, target: str
+        self, request: Request, path: str, target: str, after_self: bool = False
     ) -> Response | None:
-        """Returns None when this exporter has to access the target itself."""
-        if FORWARDED_HEADER in request.headers:
+        """Tries the peers ranked before this exporter, or after it.
+
+        Returns None when none of them could answer.
+        """
+        if not self.peers or FORWARDED_HEADER in request.headers:
             return None
-        for peer in self.rank(target):
-            if peer == self.self_:
-                return None
+        peers = self.rank(target)
+        index = peers.index(self.self_)
+        for peer in peers[index + 1 :] if after_self else peers[:index]:
             logger.debug(f"Forward the request(Target: {target}, Peer: {peer})")
             try:
                 response = await self.client.get(
