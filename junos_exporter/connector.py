@@ -1,6 +1,8 @@
+import asyncio
 import os
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from logging import NullHandler, getLogger
-from types import TracebackType
 from xml.sax.saxutils import escape
 
 import pygxml
@@ -28,6 +30,9 @@ TCP_FAILURES = ("initSocket", "openProxyChannel")
 # libscrapli repeats every failure on its own logger, which would otherwise
 # reach stderr unformatted through logging.lastResort
 getLogger("scrapli").addHandler(NullHandler())
+
+# asyncio only keeps weak references to tasks
+closing: set[asyncio.Task[None]] = set()
 
 
 def _localname(tag: str) -> str:
@@ -121,30 +126,41 @@ class Connector:
                         f"Could not open netconf connection(Target: {self.host}, {err.__class__.__name__}: {err})"
                     ) from None
 
+            await self._close(completed=False)
             self.host = self.backup_connections.pop(0)
             self.conn = self._build(self.host)
             logger.info(
                 f"Try to fallback to the backup connection(Target: {self.target}, Connection: {self.host})"
             )
 
-    async def __aenter__(self) -> "Connector":
-        logger.debug(
-            f"Start to open netconf connection(Target: {self.target}, Connection: {self.host})"
-        )
-        await self.open()
-        logger.debug(
-            f"Completed to open netconf connection(Target: {self.target}, Connection: {self.host})"
-        )
-        return self
+    @asynccontextmanager
+    async def session(self, deadline: float) -> AsyncGenerator[None, None]:
+        """Keeps the netconf session open for the block.
 
-    async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc_value: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
+        Raises TimeoutError when the block has not finished by the deadline.
+        Closing continues in the background, so that a slow close does not
+        delay the response.
+        """
+        completed = False
+        try:
+            async with asyncio.timeout_at(deadline):
+                logger.debug(
+                    f"Start to open netconf connection(Target: {self.target}, Connection: {self.host})"
+                )
+                await self.open()
+                logger.debug(
+                    f"Completed to open netconf connection(Target: {self.target}, Connection: {self.host})"
+                )
+                yield
+            completed = True
+        finally:
+            task = asyncio.create_task(self._close(completed=completed))
+            closing.add(task)
+            task.add_done_callback(closing.discard)
+
+    async def _close(self, completed: bool) -> None:
         # a session that already failed cannot answer close-session
-        for force in (True,) if exc_type else (False, True):
+        for force in (False, True) if completed else (True,):
             try:
                 await self.conn.close_async(force=force)
                 break

@@ -17,7 +17,7 @@ from junos_exporter.cluster import (
     ScrapeCache,
 )
 from junos_exporter.config import Config, Query, QueryField, logger
-from junos_exporter.connector import ConnecterBuilder, Connector
+from junos_exporter.connector import ConnecterBuilder, Connector, closing
 from junos_exporter.errors import (
     DeviceError,
     ExporterError,
@@ -52,6 +52,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app.state.query_limiter = RateLimiter(config.query_rate_limit)
     yield
     await app.state.cluster.client.aclose()
+    if closing:
+        await asyncio.wait(closing)
 
 
 app = FastAPI(
@@ -87,24 +89,26 @@ async def probe(
     credential: str = "default",
     module: str = "default",
 ) -> Response:
+    deadline = asyncio.get_running_loop().time() + app.state.timeout
     exporter: Exporter = app.state.exporter.build(module)
     cluster: Cluster = app.state.cluster
     cache: ScrapeCache | None = app.state.cache
     try:
-        forwarded = await cluster.forward(request, "/probe", target)
+        forwarded = await cluster.forward(request, "/probe", target, deadline)
         if forwarded is not None:
             return forwarded
         try:
             if cache is None:
-                return PlainTextResponse(await scrape(exporter, connector))
+                return PlainTextResponse(await scrape(exporter, connector, deadline))
             return PlainTextResponse(
                 await cache.get(
-                    (target, module, credential), lambda: scrape(exporter, connector)
+                    (target, module, credential),
+                    lambda: scrape(exporter, connector, deadline),
                 )
             )
         except UnreachableError:
             forwarded = await cluster.forward(
-                request, "/probe", target, after_self=True
+                request, "/probe", target, deadline, after_self=True
             )
             if forwarded is not None:
                 return forwarded
@@ -113,12 +117,10 @@ async def probe(
         return PlainTextResponse(exporter.down())
 
 
-async def scrape(exporter: Exporter, connector: Connector) -> str:
+async def scrape(exporter: Exporter, connector: Connector, deadline: float) -> str:
     try:
-        async with connector:
-            return await asyncio.wait_for(
-                exporter.collect(connector), timeout=app.state.timeout
-            )
+        async with connector.session(deadline):
+            return await exporter.collect(connector)
     except TimeoutError:
         logger.error(
             f"Request timeout(Target: {connector.target}, Timeout: {app.state.timeout})"
@@ -193,6 +195,8 @@ async def query(
     credential: str = "default",
     module: str = "default",
 ) -> Response:
+    deadline = asyncio.get_running_loop().time() + app.state.timeout
+
     def error(status_code: int, errors: dict[str, str]) -> JSONResponse:
         return JSONResponse(
             {"target": target, "errors": errors}, status_code=status_code
@@ -234,7 +238,7 @@ async def query(
         return error(status.HTTP_400_BAD_REQUEST, {"_request": str(e)})
 
     try:
-        forwarded = await app.state.cluster.forward(request, "/query", target)
+        forwarded = await app.state.cluster.forward(request, "/query", target, deadline)
     except ForwardTimeoutError as e:
         return error(status.HTTP_504_GATEWAY_TIMEOUT, {"_target": str(e)})
     if forwarded is not None:
@@ -284,8 +288,8 @@ async def query(
 
     collected_at = datetime.now().astimezone().isoformat(timespec="seconds")
     try:
-        async with connector:
-            results = await asyncio.wait_for(run(), timeout=app.state.timeout)
+        async with connector.session(deadline):
+            results = await run()
     except TimeoutError:
         logger.error(
             f"Request timeout(Target: {connector.target}, Timeout: {app.state.timeout})"
@@ -297,7 +301,7 @@ async def query(
     except UnreachableError as e:
         try:
             forwarded = await app.state.cluster.forward(
-                request, "/query", target, after_self=True
+                request, "/query", target, deadline, after_self=True
             )
         except ForwardTimeoutError as timeout:
             return error(status.HTTP_504_GATEWAY_TIMEOUT, {"_target": str(timeout)})

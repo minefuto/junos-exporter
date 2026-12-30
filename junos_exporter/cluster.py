@@ -27,9 +27,7 @@ class Cluster:
         # Peers run uvicorn, whose keep-alive expiry would race with a reused
         # connection and look like a peer dying mid scrape.
         self.client = httpx.AsyncClient(
-            timeout=httpx.Timeout(
-                config.timeout, connect=config.timeout_forward, pool=None
-            ),
+            timeout=httpx.Timeout(None, connect=config.timeout_forward),
             limits=httpx.Limits(max_connections=None, max_keepalive_connections=0),
             trust_env=False,
         )
@@ -42,7 +40,12 @@ class Cluster:
         )
 
     async def forward(
-        self, request: Request, path: str, target: str, after_self: bool = False
+        self,
+        request: Request,
+        path: str,
+        target: str,
+        deadline: float,
+        after_self: bool = False,
     ) -> Response | None:
         """Tries the peers ranked before this exporter, or after it.
 
@@ -55,11 +58,12 @@ class Cluster:
         for peer in peers[index + 1 :] if after_self else peers[:index]:
             logger.debug(f"Forward the request(Target: {target}, Peer: {peer})")
             try:
-                response = await self.client.get(
-                    f"{peer}{path}?{request.url.query}",
-                    headers={FORWARDED_HEADER: "1"},
-                )
-            except httpx.ReadTimeout:
+                async with asyncio.timeout_at(deadline):
+                    response = await self.client.get(
+                        f"{peer}{path}?{request.url.query}",
+                        headers={FORWARDED_HEADER: "1"},
+                    )
+            except TimeoutError:
                 logger.warning(
                     f"Peer did not respond in time(Target: {target}, Peer: {peer})"
                 )

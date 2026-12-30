@@ -53,7 +53,7 @@ pip install junos-exporter
    ```yaml
    general:
      prefix: junos          # Prefix prepended to all exported metric names
-     timeout: 60            # Total timeout for Junos RPC execution and data collection
+     timeout: 60            # Total timeout of a request, from its arrival to the end of data collection
      timeout_socket: 15     # Timeout for establishing the initial NETCONF SSH connection (TCP connect and authentication)
      timeout_forward: 1     # Timeout for connecting to another exporter in the cluster
      probe_cache_ttl: 0     # Seconds to keep a /probe result, 0 to disable
@@ -150,8 +150,9 @@ junos-exporter --cluster-self http://exporter1:9326
 - `query_rate_limit` limits `/query` requests per target across the cluster. Requests over the limit get a 429 with `Retry-After`. The counts are not carried over when another exporter takes over.
 - `probe_cache_ttl` and `query_rate_limit` also work on a single exporter without `cluster`.
 - None of them can be combined with `--workers` of 2 or more.
-- Set `scrape_timeout` of Prometheus longer than `timeout_socket` x number of exporters x number of comma-separated hosts in the target. Otherwise a device that is down shows up as `up == 0` instead of `junos_up == 0`.
-- Keep `timeout_forward` no longer than `timeout_socket`, because every exporter that is down delays the response by up to that long.
+- `timeout` covers the whole request, including forwarding and connecting. Set it longer than `timeout_socket` x number of exporters x number of comma-separated hosts in the target, otherwise the remaining hosts and exporters are not tried when a device does not respond.
+- Set `scrape_timeout` of Prometheus slightly longer than `timeout`. Otherwise a device that is down shows up as `up == 0` instead of `junos_up == 0`.
+- Keep `timeout_forward` short, because every exporter that is down uses up to that much of `timeout`.
 - Requests between exporters are not authenticated, just like the endpoints themselves.
 
 ## Credentials
