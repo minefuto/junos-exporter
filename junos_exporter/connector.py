@@ -22,8 +22,9 @@ from junos_exporter.errors import (
 
 NETCONF_PORT = 830
 
-# scrapli raises OperationException for every open failure, so only the
-# libscrapli function name in the message tells a TCP failure from the rest.
+# scrapli raises the same exception type for a TCP failure and for an SSH or
+# authentication failure, so only the libscrapli function name in the message
+# tells them apart.
 # openProxyChannel is the connection from the jump host to the device.
 TCP_FAILURES = ("initSocket", "openProxyChannel")
 

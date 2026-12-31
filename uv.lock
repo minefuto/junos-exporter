@@ -428,15 +428,15 @@ wheels = [
 
 [[package]]
 name = "scrapli2"
-version = "2.0.4"
+version = "2.0.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/31/b6/74a18b6d7d72934792a8dc1a20185d819fa407ee4a3d00ade9318bcd758c/scrapli2-2.0.4.tar.gz", hash = "sha256:534ad59f303d52f203c18b9a43fe1dde977674e29d3ac054a7fe43a2123ce269", size = 4546635, upload-time = "2026-11-12T18:03:38.761Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c9/24/b5cfd4a30e5891e5b29fbdc9911453d7b62bbeebde9c409d2ae508b72cae/scrapli2-2.0.5.tar.gz", hash = "sha256:617b29cabd15c812c6fa40740a6bbe9c6acc098b21e34f0328902860bdfeaee7", size = 4577130, upload-time = "2026-12-26T19:26:36.691Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a8/39/b4e26c58bd947428f6daea33466848225abe5dbb42a390df6355c34b11a2/scrapli2-2.0.4-py3-none-macosx_11_0_arm64.whl", hash = "sha256:331b27e706e2118ce6b0631b69f756aa346732f3c6e082925e6e839ce8b20028", size = 2321616, upload-time = "2026-11-12T18:03:26.454Z" },
-    { url = "https://files.pythonhosted.org/packages/9b/de/5ea081112e3804a9ee0370a111b891a343f9fed2764a8c9e59ef93e8da87/scrapli2-2.0.4-py3-none-manylinux2010_x86_64.whl", hash = "sha256:5498cfce2f5f54f0ab4e2e1b8185d9236326ccb81b71fabfb1a26a101f46bc9b", size = 6825373, upload-time = "2026-11-12T18:03:28.585Z" },
-    { url = "https://files.pythonhosted.org/packages/82/72/ae10d4987f6e2f362ff1291fc86f812083ea5c43e8dca8465d42d6dcab16/scrapli2-2.0.4-py3-none-manylinux2014_aarch64.whl", hash = "sha256:3a563aead952a79c5b3ff9efcfb8ace31869327518e2231a8e6eea38b5e3d55f", size = 15647860, upload-time = "2026-11-12T18:03:30.779Z" },
-    { url = "https://files.pythonhosted.org/packages/9e/19/65117c055cef441ecce9025b789fdda394d7fadeb11c066bcb5c3ab0dad8/scrapli2-2.0.4-py3-none-musllinux_1_1_aarch64.whl", hash = "sha256:cbbd4b00325f6de04b48a25b34d623ee01a6d26a9063dd58d6f60ab78e190871", size = 19968292, upload-time = "2026-11-12T18:03:33.919Z" },
-    { url = "https://files.pythonhosted.org/packages/18/dd/f858df64bcada5517dd847199c6ccc2688f02029441f7ce63ce2af161c50/scrapli2-2.0.4-py3-none-musllinux_1_1_x86_64.whl", hash = "sha256:9cb193f1fe412a2bdb1ec28edad6bb859b112afdec1ded0c1944c1787e2dd753", size = 11343114, upload-time = "2026-11-12T18:03:36.53Z" },
+    { url = "https://files.pythonhosted.org/packages/54/85/5750a1fc6751f650b843194dd57794f5d7f3f5e745ef54f95e79b036019e/scrapli2-2.0.5-py3-none-macosx_11_0_arm64.whl", hash = "sha256:c71419d58d672ff64b9d84a8b7504a85dc79c10e9b4fd24b247c963d68098ba3", size = 2330563, upload-time = "2026-12-26T19:26:27.433Z" },
+    { url = "https://files.pythonhosted.org/packages/2d/7b/da06ed1451381bb33434df79b5a315d4593ea82ef485af477ec1dcfe0bc6/scrapli2-2.0.5-py3-none-manylinux2010_x86_64.whl", hash = "sha256:326bc61ad82fc370965db2f5a12675419c4c6fd3df0ca1d451a0ca9d5ff3087e", size = 6861138, upload-time = "2026-12-26T19:26:28.95Z" },
+    { url = "https://files.pythonhosted.org/packages/2c/d1/cd4566ee324183c43ad60eba3355b0f1ddf155094cc00011e7f513e3b0e0/scrapli2-2.0.5-py3-none-manylinux2014_aarch64.whl", hash = "sha256:7cdcddb2a2dd3a4d20a1f856baeecc43a8444eb3dc30ee1b9f8f4643bdeff5eb", size = 15736990, upload-time = "2026-12-26T19:26:30.454Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/e1/c43936f871f60c3165fd67422fe17e6153f65606fcb17a62b60acf74054d/scrapli2-2.0.5-py3-none-musllinux_1_1_aarch64.whl", hash = "sha256:d7eb60c27361e16e61307b4a0c786b0a3dcdbcb6a70048463507b0ced69c3848", size = 20080853, upload-time = "2026-12-26T19:26:32.746Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/18/677f3fa992051c572d288cebf4aa8c572117eafd813becd9c43c6beedebc/scrapli2-2.0.5-py3-none-musllinux_1_1_x86_64.whl", hash = "sha256:02173223fc685d8cbcbfc998f2163a452291b535ac34e5c6d2cca3a293a11ee2", size = 11407439, upload-time = "2026-12-26T19:26:35.009Z" },
 ]
 
 [[package]]
