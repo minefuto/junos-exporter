@@ -11,6 +11,7 @@ credentials:
 
 modules:
   default:
+    credential: default
     probes:
       - system_alarm_status
       - chassis_alarm_status

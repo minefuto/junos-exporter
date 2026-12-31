@@ -73,8 +73,18 @@ class Credential(BaseModel):
 class Module(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    credential: str
     probes: list[str] = Field(default_factory=list)
     queries: list[str] = Field(default_factory=list)
+
+    @field_validator("credential")
+    @classmethod
+    def check_exist_credential(cls, credential: str, info: ValidationInfo) -> str:
+        if isinstance(info.context, dict) and credential not in info.context.get(
+            "credentials", dict()
+        ):
+            raise ValueError(f"credential({credential}) is not defined in credentials")
+        return credential
 
     @field_validator("probes")
     @classmethod
@@ -364,16 +374,19 @@ class Config:
                     sys.exit(
                         f"failed to load config file.\ncredential({name})\nproxy_jump credential({credential.proxy_jump.credential}) must not have proxy_jump"
                     )
-            self.modules = {
-                name: Module.model_validate(
-                    module,
-                    context={
-                        "probes": config["probes"],
-                        "queries": config.get("queries") or {},
-                    },
-                )
-                for name, module in config["modules"].items()
-            }
+            self.modules: dict[str, Module] = {}
+            for name, module in config["modules"].items():
+                try:
+                    self.modules[name] = Module.model_validate(
+                        module,
+                        context={
+                            "credentials": self.credentials,
+                            "probes": config["probes"],
+                            "queries": config.get("queries") or {},
+                        },
+                    )
+                except ValidationError as e:
+                    sys.exit(f"failed to load config file.\nmodule({name})\n{e}")
             self.probes: dict[str, Probe] = {}
             for name, probe in config["probes"].items():
                 try:

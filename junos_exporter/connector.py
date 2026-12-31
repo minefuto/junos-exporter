@@ -15,7 +15,6 @@ from scrapli.transport import Ssh2Options
 from junos_exporter.config import Config, Credential, Probe, Query, logger
 from junos_exporter.errors import (
     DeviceError,
-    ExporterError,
     RpcError,
     UnreachableError,
 )
@@ -219,11 +218,15 @@ class Connector:
 
 class ConnecterBuilder:
     def __init__(self, config: Config) -> None:
-        self.credentials: dict[str, Credential] = config.credentials
+        self.credentials: dict[str, Credential] = {
+            name: config.credentials[module.credential]
+            for name, module in config.modules.items()
+        }
+        self.jump_credentials: dict[str, Credential] = config.credentials
         self.timeout_socket: int = config.timeout_socket
         self.timeout: int = config.timeout
 
-    def build(self, target_text: str, credential_name: str) -> Connector:
+    def build(self, target_text: str, module_name: str) -> Connector:
         targets = target_text.split(",")
         if len(targets) == 1:
             target = targets[0]
@@ -232,19 +235,12 @@ class ConnecterBuilder:
             target = targets[0]
             backup_connections = [t for t in targets[1:] if t != ""]
 
-        if credential_name not in self.credentials:
-            logger.error(
-                f"Could not build Connector(Target: {target}, Credential: {credential_name}, Error: credential is not defined)"
-            )
-            raise ExporterError(
-                f"Could not build Connector(Target: {target}, Credential: {credential_name}, Error: credential is not defined)"
-            )
-        credential = self.credentials[credential_name]
+        credential = self.credentials[module_name]
         return Connector(
             target=target,
             backup_connections=backup_connections,
             credential=credential,
-            jump_credential=self.credentials[credential.proxy_jump.credential]
+            jump_credential=self.jump_credentials[credential.proxy_jump.credential]
             if credential.proxy_jump
             else None,
             timeout_socket=self.timeout_socket,

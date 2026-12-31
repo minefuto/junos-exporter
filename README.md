@@ -13,6 +13,10 @@ To allow `junos-exporter` connectivity via NETCONF over SSH, ensure the followin
 set system service netconf ssh
 ```
 
+> **Note**: 0.3.0 introduces the following breaking changes from 0.2.1.
+> - Remove the `credential` parameter of `/probe` and `/query`. Set `credential` in a module and select it with the `module` parameter instead. A `credential` parameter that is still sent is ignored without an error, so the credential of the module is used.
+> - `credential` is required in every module. Add it to the `modules` in your `config.yml`, otherwise the exporter does not start.
+
 > **Note**: 0.2.0 introduces the following breaking changes from 0.1.0.
 > - Remove `general.ssh_config` and stop reading `~/.ssh/config`; use `proxy_jump` in `credentials` to reach devices via a jump host.
 > - Change `junos_up` to report whether the scrape completed, and add `junos_rpc_success` for each probe. An unreachable device or a timeout now returns HTTP 200 with `junos_up 0` instead of HTTP 500/504.
@@ -145,7 +149,7 @@ cluster:
 junos-exporter --cluster-self http://exporter1:9326
 ```
 
-- Concurrent `/probe` requests for the same target, module and credential share one scrape, and its result is reused until `probe_cache_ttl` seconds after the scrape **started**. Failures such as an authentication error are cached too, except when the target is unreachable.
+- Concurrent `/probe` requests for the same target and module share one scrape, and its result is reused until `probe_cache_ttl` seconds after the scrape **started**. Failures such as an authentication error are cached too, except when the target is unreachable.
 - `/query` is never cached.
 - `query_rate_limit` limits `/query` requests per target across the cluster. Requests over the limit get a 429 with `Retry-After`. The counts are not carried over when another exporter takes over.
 - `probe_cache_ttl` and `query_rate_limit` also work on a single exporter without `cluster`.
@@ -157,8 +161,8 @@ junos-exporter --cluster-self http://exporter1:9326
 
 ## Credentials
 
-This exporter allows you to configure specific authentication methods for each Junos device. To select a profile defined in the `credentials` section of your `config.yml`, add the credential query parameter to the scrape URL.  
-e.g. http://localhost:9326/probe?credential=vjunos&target=192.168.10.12
+This exporter allows you to configure specific authentication methods for each Junos device. Define a profile in the `credentials` section of your `config.yml`, set its name in `credential` of a module, and select the module with the `module` parameter of `/probe` and `/query`.  
+e.g. http://localhost:9326/probe?module=vjunos&target=192.168.10.12
 ```yaml
 credentials:
   default: # password authentication
@@ -181,21 +185,29 @@ credentials:
   bastion:
     username: jump
     private_key: ~/.ssh/id_rsa
+
+modules:
+  vjunos:
+    credential: vjunos # required
+    probes:
+      - bgp_status
+    queries:
+      - bgp_status
 ```
 
-In your Prometheus configuration, setting `__params_credential` to `vjunos` ensures the corresponding credentials are used.
-If the `credential` parameter is omitted, the `default` profile will be used.
+In your Prometheus configuration, setting `__param_module` to `vjunos` ensures the module and its credential are used.
+If the `module` parameter is omitted, the `default` module will be used.
 ```yaml
 scrape_configs:
   - job_name: "junos-exporter"
     metrics_path: /probe
     static_configs:
       - targets:
-          - "192.168.1.1"  # Target device using "default" credential
+          - "192.168.1.1"  # Target device using the "default" module
       - targets:
-          - "192.168.1.2"  # Target device using "vjunos" credential
+          - "192.168.1.2"  # Target device using the "vjunos" module
         labels:
-          __params_credential: "vjunos"
+          __param_module: "vjunos"
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
@@ -223,17 +235,17 @@ junos_rpc_success{probe="vrrp_status"} 1
 
 They split the two kinds of failure apart, so an alert points at the right side:
 
-- `up == 0` -- the exporter is at fault: an undefined `module` or `credential`, a reply it cannot interpret, or a probe definition that fails to parse. The exporter answers with HTTP 500 and Prometheus records the scrape as failed
+- `up == 0` -- the exporter is at fault: an undefined `module`, a reply it cannot interpret, or a probe definition that fails to parse. The exporter answers with HTTP 500 and Prometheus records the scrape as failed
 - `junos_up == 0` -- the device is at fault: unreachable, or the connection died before the scrape finished. No `junos_rpc_success` is exposed in this case
 - `junos_rpc_success == 0` -- the device gave no usable answer to that one RPC: an `rpc-error`, which also happens when a platform does not support it, or a reply the exporter could not read back. The rest of the scrape is unaffected, and the exporter log reports the reason
 
 ### Selecting a module
 
-This exporter allows you to configure which metrics are scraped for each Junos device.
+This exporter allows you to configure which credential is used and which metrics are scraped for each Junos device.
 To use a specific profile defined in the `modules` section of your `config.yml`, add the module query parameter to the scrape URL.  
 e.g. http://localhost:9326/probe?module=router&target=192.168.10.12
 
-In your Prometheus configuration, setting `__params_module` to `router` ensures the corresponding modules are used.
+In your Prometheus configuration, setting `__param_module` to `router` ensures the corresponding modules are used.
 If the `module` parameter is omitted, the `default` profile will be used.
 
 ### Bundled probes
@@ -478,6 +490,7 @@ Only the queries listed in `queries` of the module can be requested. Select the 
 ```yaml
 modules:
   noc:
+    credential: default
     queries:
       - bgp_status
       - ospf_neighbor_status
@@ -488,7 +501,7 @@ curl -g 'localhost:9326/query?target=192.168.1.1&module=noc&queries=bgp_status'
 ```
 
 - The bundled `default` module lists all the bundled queries. A query you add has to be listed in a module before it can be requested.
-- `probes` and `queries` of a module are both optional, and an omitted one means none. If your `config.yml` replaces `modules.default`, add `queries` to it to use `/query`.
+- `probes` and `queries` of a module are both optional, and an omitted one means none. If your `config.yml` replaces `modules.default`, `credential` is required, and add `queries` to it to use `/query`.
 - `module` is chosen by the client and is not authentication. To enforce a module, fix the parameter in a reverse proxy.
 
 ### Bundled queries

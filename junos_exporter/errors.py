@@ -1,7 +1,7 @@
 class ExporterError(Exception):
     """Raised when the exporter itself is at fault.
 
-    Undefined modules and credentials. These surface as HTTP 500 so that the
+    Undefined modules. These surface as HTTP 500 so that the
     scrape fails and `up` becomes 0.
     """
 

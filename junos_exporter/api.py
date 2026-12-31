@@ -4,9 +4,8 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import datetime
 from importlib.metadata import version
-from typing import Annotated
 
-from fastapi import Depends, FastAPI, Request, Response, status
+from fastapi import FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -77,20 +76,15 @@ async def error_handler(request: Request, exc: Exception) -> PlainTextResponse:
     )
 
 
-def get_connector(target: str, credential: str = "default") -> Connector:
-    return app.state.connector.build(target, credential)
-
-
 @app.get("/probe", tags=["exporter"], response_class=PlainTextResponse)
 async def probe(
     request: Request,
     target: str,
-    connector: Annotated[Connector, Depends(get_connector)],
-    credential: str = "default",
     module: str = "default",
 ) -> Response:
     deadline = asyncio.get_running_loop().time() + app.state.timeout
     exporter: Exporter = app.state.exporter.build(module)
+    connector: Connector = app.state.connector.build(target, module)
     cluster: Cluster = app.state.cluster
     cache: ScrapeCache | None = app.state.cache
     try:
@@ -102,7 +96,7 @@ async def probe(
                 return PlainTextResponse(await scrape(exporter, connector, deadline))
             return PlainTextResponse(
                 await cache.get(
-                    (target, module, credential),
+                    (target, module),
                     lambda: scrape(exporter, connector, deadline),
                 )
             )
@@ -192,7 +186,6 @@ async def query(
     request: Request,
     target: str,
     queries: str,
-    credential: str = "default",
     module: str = "default",
 ) -> Response:
     deadline = asyncio.get_running_loop().time() + app.state.timeout
@@ -232,10 +225,7 @@ async def query(
     if errors:
         return error(status.HTTP_400_BAD_REQUEST, errors)
 
-    try:
-        connector: Connector = app.state.connector.build(target, credential)
-    except ExporterError as e:
-        return error(status.HTTP_400_BAD_REQUEST, {"_request": str(e)})
+    connector: Connector = app.state.connector.build(target, module)
 
     try:
         forwarded = await app.state.cluster.forward(request, "/query", target, deadline)
